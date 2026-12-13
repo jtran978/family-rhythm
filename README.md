@@ -20,6 +20,10 @@ A gentle household app: Monday and Friday weigh-ins with photo rewards, a shared
 | `supabase/functions/import-recipe/` | Edge Function that reads a recipe page for the Recipes tab |
 | `dist/planner.js` | Dinner picks and grocery list, shared by the app and the reminder sender |
 
+## Daily habits
+
+A person's profile can use "Daily walk, 10,000 steps and vitamins" as their check-in instead of weigh-ins (Edit people > Check-in). They get a Daily tab in place of Weigh-ins and no weigh-in reminders. Walks add up in minutes through the day, steps are typed in from the phone's step count, and vitamins are one tap. Each habit finished reveals a family photo, and finishing all three in a day reveals one more. Needs `supabase/migrations/013_daily_habits.sql`.
+
 ## Recipes
 
 Paste a recipe link and the `import-recipe` Edge Function fetches the page and reads the structured recipe data most sites embed for search engines (title, photo, time, servings, ingredients, steps). Some sites, such as Allrecipes and Serious Eats, block apps from reading them; the link is still saved and the recipe can be filled in with Edit.

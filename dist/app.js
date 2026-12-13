@@ -22,7 +22,7 @@ let session = null;
 let profiles = [];
 let me = null;
 let chorePhotoUrls = {};
-const data = { weights: [], chores: [], errands: [], treatMenu: [], redemptions: [], bills: [], payments: [], recipes: [], photos: [],
+const data = { weights: [], habits: [], chores: [], errands: [], treatMenu: [], redemptions: [], bills: [], payments: [], recipes: [], photos: [],
   familyReminders: [], plan: [], lastPlan: [], groceries: [], settings: null };
 
 // ---------- helpers ----------
@@ -177,7 +177,7 @@ function openProfileForm(profile = null) {
   $('#profileFormTitle').textContent = profile ? `Edit ${profile.name}` : 'Add a person';
   $('#saveProfile').textContent = profile ? 'Save' : 'Add';
   $('#profileName').value = profile?.name || '';
-  $('#profileWeighReminders').checked = profile ? profile.weigh_reminders !== false : true;
+  $('#profileTracking').value = !profile ? 'weigh' : profile.daily_habits ? 'habits' : profile.weigh_reminders === false ? 'none' : 'weigh';
   const faces = FACES.includes(chosenFace) ? FACES : [chosenFace, ...FACES];
   $('#emojiRow').innerHTML = faces.map(f => `<button type="button" data-face="${f}" class="${f === chosenFace ? 'selected' : ''}">${f}</button>`).join('');
   $$('[data-face]').forEach(b => b.onclick = () => {
@@ -212,7 +212,8 @@ $('#removeProfilePhoto').onclick = () => {
 
 $('#profileForm').onsubmit = async e => {
   e.preventDefault();
-  const fields = { name: $('#profileName').value.trim(), emoji: chosenFace, weigh_reminders: $('#profileWeighReminders').checked };
+  const tracking = $('#profileTracking').value;
+  const fields = { name: $('#profileName').value.trim(), emoji: chosenFace, weigh_reminders: tracking === 'weigh', daily_habits: tracking === 'habits' };
   const { data: saved, error } = editingProfile
     ? await sb.from('profiles').update(fields).eq('id', editingProfile.id).select().single()
     : await sb.from('profiles').insert(fields).select().single();
@@ -241,14 +242,16 @@ $('#switchProfile').onclick = () => { editingPeople = false; renderPicker(); $('
 
 async function enterApp(profile) {
   me = profile;
-  data.weights = [];
+  data.weights = []; data.habits = [];
   render();
   store.set('fr-profile', me.id);
   $('#avatarFace').innerHTML = faceHTML(me);
   $('#helloName').textContent = me.name;
   $('#weightUnit').value = store.get(`fr-unit-${me.id}`) || 'lb';
   showGate(null);
-  go(viewFromHash() || 'home');
+  const startView = viewFromHash();
+  if (startView === 'recipes') showRecipeSection('dinners', { scroll: false });
+  go(startView || 'home');
   await refresh();
   syncReminderProfile();
 }
@@ -256,7 +259,7 @@ async function enterApp(profile) {
 // ---------- data ----------
 async function refresh() {
   if (!me) return;
-  const [w, c, b, p, r, e, tm, tr, fr, hs, mp, gi] = await Promise.all([
+  const [w, c, b, p, r, e, tm, tr, fr, hs, mp, gi, dh] = await Promise.all([
     sb.from('weigh_ins').select('*').eq('profile_id', me.id).order('date', { ascending: false }).limit(400),
     sb.from('chores').select('*').order('created_at'),
     sb.from('bills').select('*').eq('active', true).order('next_due'),
@@ -267,11 +270,13 @@ async function refresh() {
     sb.from('treat_redemptions').select('*').eq('profile_id', me.id),
     sb.from('family_reminders').select('*').eq('active', true).order('created_at'),
     sb.from('household_settings').select('*').maybeSingle(),
-    ...planQueries()
+    ...planQueries(),
+    doesHabits() ? sb.from('daily_habits').select('*').eq('profile_id', me.id).order('date', { ascending: false }).limit(60)
+                 : Promise.resolve({ data: [], error: null })
   ]);
-  if (oops(w.error || c.error || b.error || p.error || r.error || e.error || tm.error || tr.error || fr.error || hs.error || mp.error || gi.error,
+  if (oops(w.error || c.error || b.error || p.error || r.error || e.error || tm.error || tr.error || fr.error || hs.error || mp.error || gi.error || dh.error,
     'Couldn’t reach the cloud. Check your connection.')) return;
-  data.familyReminders = fr.data; data.settings = hs.data;
+  data.familyReminders = fr.data; data.settings = hs.data; data.habits = dh.data;
   applyPlan(mp, gi);
   data.weights = w.data; data.chores = c.data; data.bills = b.data; data.payments = p.data; data.recipes = r.data;
   data.errands = e.data; data.treatMenu = tm.data; data.redemptions = tr.data;
@@ -292,15 +297,48 @@ function go(id) {
 $$('.bottom-nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 
+// Recipes tab is split into Dinners / Groceries / Recipe box, remembering the last one used.
+function showRecipeSection(name, { scroll = true } = {}) {
+  if (!['dinners', 'groceries', 'box'].includes(name)) name = 'dinners';
+  $$('.subtabs [data-subtab]').forEach(b => {
+    const on = b.dataset.subtab === name;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on);
+  });
+  $$('#recipes .subpanel').forEach(p => p.hidden = p.dataset.panel !== name);
+  store.set('recipesSection', name);
+  if (scroll) scrollTo({ top: 0, behavior: 'smooth' });
+}
+$$('.subtabs [data-subtab]').forEach(b => b.onclick = () => showRecipeSection(b.dataset.subtab));
+showRecipeSection(store.get('recipesSection') || 'dinners', { scroll: false });
+
 // ---------- rendering ----------
 // People who don't do weigh-ins (unchecked in their profile) get a chores-first Today screen.
-const doesWeighIns = () => me?.weigh_reminders !== false;
+const doesWeighIns = () => me?.weigh_reminders !== false && !me?.daily_habits;
+// People set to "Daily walk, 10,000 steps and vitamins" get a Daily tab instead of Weigh-ins.
+const doesHabits = () => !!me?.daily_habits;
+const STEP_GOAL = 10000;
+const habitsDone = row => ({ walk: (row?.walk_minutes || 0) > 0, steps: (row?.steps || 0) >= STEP_GOAL, vitamins: !!row?.vitamins });
+const doneCount = row => Object.values(habitsDone(row)).filter(Boolean).length;
+const todayHabits = () => data.habits.find(h => h.date === dateKey()) || null;
 let heroAction = null;
 
 function renderHero(logged) {
   const weigh = doesWeighIns();
   document.body.classList.toggle('no-weigh', !weigh);
+  document.body.classList.toggle('habits', doesHabits());
   $('#heroSecond').hidden = true;
+  if (doesHabits()) {
+    const d = habitsDone(todayHabits());
+    const left = [!d.walk && 'a walk', !d.steps && '10,000 steps', !d.vitamins && 'your vitamins'].filter(Boolean);
+    $('#heroEyebrow').textContent = 'Today’s habits';
+    $('#weighStatus').textContent = !left.length
+      ? 'Walk, steps and vitamins are all done today. That’s a great day.'
+      : `Still to go: ${left.length === 1 ? left[0] : left.slice(0, -1).join(', ') + ' and ' + left.at(-1)}. Each one reveals a family photo.`;
+    $('#openWeighIn').textContent = left.length ? 'Log today' : 'See today';
+    heroAction = () => go('habits');
+    return;
+  }
   if (weigh) {
     $('#heroEyebrow').textContent = 'A gentle check-in';
     let status = 'Next weigh-in is ' + nextWeighIn();
@@ -341,12 +379,14 @@ function render() {
   $('#choreSummary').textContent = `${done} of ${data.chores.length}`;
   $('#weighSummary').textContent = logged ? 'Done today ✓' : scheduledToday() ? 'Due today' : `Next: ${nextWeighIn().split(',')[0]}`;
   const errandsToday = data.errands.filter(x => x.done && x.done_at && dateKey(new Date(x.done_at)) === today).length;
-  const wins = done + errandsToday + (logged ? 1 : 0);
+  const habitWins = doesHabits() ? doneCount(todayHabits()) : 0;
+  $('#habitsSummary').textContent = habitWins === 3 ? 'All done ✓' : `${habitWins} of 3`;
+  const wins = done + errandsToday + (logged ? 1 : 0) + habitWins;
   $('#todayProgress').textContent = `${wins} small win${wins === 1 ? '' : 's'}`;
 
   renderHero(logged);
 
-  renderWeights(); renderChores(); renderErrands(); renderBills(); renderRecipes(); renderFamily();
+  renderWeights(); renderHabits(); renderChores(); renderErrands(); renderBills(); renderRecipes(); renderFamily();
 }
 const scheduledToday = () => WEIGH_DAYS.includes(new Date().getDay());
 function nextWeighIn() {
@@ -368,6 +408,70 @@ function renderWeights() {
     if (!oops(error)) refresh();
   });
 }
+
+// ---------- daily habits ----------
+function renderHabits() {
+  if (!doesHabits()) return;
+  const row = todayHabits();
+  const d = habitsDone(row);
+  const mins = row?.walk_minutes || 0, steps = row?.steps || 0;
+  $('#walkCard').classList.toggle('done', d.walk);
+  $('#walkStatus').textContent = mins ? `${mins} min today` : 'Not yet today';
+  $('#walkClear').hidden = !mins;
+  $('#stepsCard').classList.toggle('done', d.steps);
+  $('#stepsStatus').textContent = d.steps ? `${steps.toLocaleString()} today. Goal reached!` : `${steps.toLocaleString()} so far today, ${(STEP_GOAL - steps).toLocaleString()} to go`;
+  $('#stepsBar').style.width = `${Math.min(100, steps / STEP_GOAL * 100)}%`;
+  $('#vitaminsCard').classList.toggle('done', d.vitamins);
+  $('#vitaminsStatus').textContent = d.vitamins ? 'Taken today' : 'Not yet today';
+  $('#vitaminsBtn').textContent = d.vitamins ? 'Taken ✓ (tap to undo)' : 'Took my vitamins';
+  $('#vitaminsBtn').classList.toggle('taken', d.vitamins);
+  $('#habitsProgress').textContent = `${doneCount(row)} of 3 done`;
+
+  const past = data.habits.filter(h => h.date !== dateKey()).slice(0, 14);
+  $('#habitHistory').innerHTML = past.map(h => {
+    const x = habitsDone(h), n = doneCount(h);
+    const bits = [`🚶‍♀️ ${h.walk_minutes ? `${h.walk_minutes} min` : '–'}`, `👟 ${(h.steps || 0).toLocaleString()}${x.steps ? ' ✓' : ''}`, `💊 ${x.vitamins ? '✓' : '–'}`];
+    return `<div class="habit-day-row"><div class="grow"><strong>${prettyDate(h.date)}</strong><small>${bits.join(' · ')}</small></div><span class="pill">${n === 3 ? 'All 3 ✓' : `${n} of 3`}</span></div>`;
+  }).join('') || '<div class="empty">Your past days will show up here.</div>';
+}
+
+// Saves today's row, then reveals a photo for each habit just finished, and one more if all three are now done.
+async function saveHabits(changes) {
+  const row = todayHabits();
+  const before = habitsDone(row);
+  const { data: saved, error } = row
+    ? await sb.from('daily_habits').update(changes).eq('id', row.id).select().single()
+    : await sb.from('daily_habits').insert({ profile_id: me.id, date: dateKey(), ...changes }).select().single();
+  if (oops(error, 'Couldn’t save that')) return false;
+  data.habits = [saved, ...data.habits.filter(h => h.id !== saved.id)];
+  render();
+  const after = habitsDone(saved);
+  for (const kind of ['walk', 'steps', 'vitamins']) {
+    if (after[kind] && !before[kind]) await showReward(kind, saved.id);
+  }
+  const allNow = Object.values(after).every(Boolean), allBefore = Object.values(before).every(Boolean);
+  if (allNow && !allBefore) {
+    toast('All three done today ♡');
+    await showReward('habits_all', saved.id, 'Walk, steps and vitamins, all done today. Here’s one more.');
+  }
+  return true;
+}
+
+$('#walkForm').onsubmit = async e => {
+  e.preventDefault();
+  const add = Math.round(Number($('#walkMinutes').value));
+  if (!(add > 0)) return;
+  const total = Math.min(1440, (todayHabits()?.walk_minutes || 0) + add);
+  if (await saveHabits({ walk_minutes: total })) { $('#walkMinutes').value = ''; toast(`${add} min walk logged`); }
+};
+$('#walkClear').onclick = () => saveHabits({ walk_minutes: 0 });
+$('#stepsForm').onsubmit = async e => {
+  e.preventDefault();
+  const steps = Math.round(Number($('#stepsCount').value));
+  if (!(steps >= 0)) return;
+  if (await saveHabits({ steps: Math.min(200000, steps) })) { $('#stepsCount').value = ''; if (steps < STEP_GOAL) toast('Steps saved'); }
+};
+$('#vitaminsBtn').onclick = () => saveHabits({ vitamins: !habitsDone(todayHabits()).vitamins });
 
 function renderChores() {
   $('#choreList').innerHTML = data.chores.map(x => {
@@ -1378,7 +1482,9 @@ function weighCheer(value, unit) {
 
 // A weigh-in, finished chore or paid bill earns one random photo for a couple of minutes,
 // no PIN needed. The database allows one per event. Chores and bills only pop up when there's a photo.
-const REWARD_TITLES = { weigh_in: 'You showed up ♡', chore: 'Chore done ♡', bill: 'Bill paid ♡' };
+const REWARD_TITLES = { weigh_in: 'You showed up ♡', chore: 'Chore done ♡', bill: 'Bill paid ♡',
+  walk: 'Walk logged ♡', steps: '10,000 steps ♡', vitamins: 'Vitamins taken ♡', habits_all: 'All three today ♡' };
+let rewardClosed = null;
 async function showReward(kind, eventId, message = '') {
   const img = $('#rewardImage'), empty = $('#rewardEmpty');
   $('#rewardMessage').textContent = message;
@@ -1390,8 +1496,9 @@ async function showReward(kind, eventId, message = '') {
   img.hidden = !signed?.signedUrl; empty.hidden = !!signed?.signedUrl;
   if (signed?.signedUrl) img.src = signed.signedUrl;
   $('#reward').hidden = false;
+  return new Promise(resolve => { rewardClosed = resolve; });
 }
-$('#closeReward').onclick = () => { $('#reward').hidden = true; };
+$('#closeReward').onclick = () => { $('#reward').hidden = true; rewardClosed?.(); rewardClosed = null; };
 
 // ---------- photo PIN ----------
 // The PIN is checked in the database, and storage only serves the library while it's
@@ -1583,7 +1690,9 @@ async function renderReminderCard() {
   const sub = await currentSubscription().catch(() => null);
   if (sub) {
     btn.textContent = 'Test';
-    status.textContent = me.weigh_reminders === false
+    status.textContent = me.daily_habits
+      ? `On for ${me.name} on this phone: family reminders, Sunday dinner plans, and chores and bills at their reminder times.`
+      : me.weigh_reminders === false
       ? `On for ${me.name} on this phone: family reminders, Sunday dinner plans, and chores and bills at their reminder times. Weigh-in reminders are off in ${me.name}’s profile.`
       : `On for ${me.name} on this phone. Mondays and Fridays at 8am, family reminders, Sunday dinner plans, plus chores and bills at their reminder times.`;
   } else {
@@ -1637,6 +1746,7 @@ function viewFromHash(url = location.href) {
 navigator.serviceWorker?.addEventListener('message', e => {
   if (e.data?.type !== 'open' || !me) return;
   const id = viewFromHash(e.data.url);
+  if (id === 'recipes') showRecipeSection('dinners', { scroll: false });
   if (id) go(id);
 });
 

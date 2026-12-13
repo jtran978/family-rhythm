@@ -229,3 +229,35 @@ body.no-weigh .summary-grid .summary-card.plain{grid-column:1/-1;min-height:auto
 .surprise-btn{margin:10px 0 2px;color:var(--sage);font-weight:800}
 .choose-list{margin-top:14px}
 .recipe-card.chosen{border-color:var(--sage);background:var(--sage-soft)}
+
+/* ---- recipes sub-tabs ---- */
+.subtabs{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:10;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:5px;margin:0 0 18px;background:rgba(255,253,248,.94);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(74,65,48,.08);backdrop-filter:blur(14px)}
+.subtabs button{border:0;background:transparent;border-radius:11px;padding:10px 4px;font:inherit;font-size:13px;font-weight:800;color:var(--muted);cursor:pointer;white-space:nowrap}
+.subtabs button.active{background:var(--sage-soft);color:var(--sage)}
+.subpanel .section-heading.first{margin-top:4px}
+
+/* ---- daily habits (walk, steps, vitamins) instead of weigh-ins ---- */
+body:not(.habits) .habits-only{display:none!important}
+body.habits .bottom-nav{grid-template-columns:repeat(6,1fr)}
+body.habits .summary-grid .summary-card.plain{grid-column:auto;min-height:145px}
+.profile-select{width:100%;border:1px solid var(--line);border-radius:12px;background:white;padding:13px;font:inherit;color:var(--ink)}
+.tracking-field{display:block}
+.habit-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px;margin-bottom:12px}
+.habit-head{display:flex;align-items:center;gap:12px}
+.habit-head .grow{flex:1}
+.habit-head strong,.habit-head small{display:block}
+.habit-head small{color:var(--muted);margin-top:3px}
+.habit-icon{font-size:26px;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--rose-soft);flex:none}
+.habit-check{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;font-weight:900;flex:none}
+.habit-card.done{border-color:#b9c9b6;background:#f7faf5}
+.habit-card.done .habit-icon{background:var(--sage-soft)}
+.habit-card.done .habit-check{background:var(--sage);border-color:var(--sage);color:#fff}
+.habit-bar{height:10px;border-radius:999px;background:#ece6da;overflow:hidden}
+.habit-bar span{display:block;height:100%;width:0;background:var(--sage);border-radius:999px;transition:width .3s}
+#vitaminsBtn.taken{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.habit-day-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.habit-day-row .grow{flex:1}
+.habit-day-row strong,.habit-day-row small{display:block}
+.habit-day-row small{color:var(--muted);margin-top:3px}
+.habit-day-row .pill{white-space:nowrap}
+@media(max-width:560px){body.habits .summary-grid .summary-card.plain{min-height:132px}}

@@ -60,7 +60,13 @@
           <span class="field-label" id="faceLabel">Or pick a face</span>
           <div id="emojiRow" class="emoji-row"></div>
         </div>
-        <label class="check-row"><input type="checkbox" id="profileWeighReminders" checked /> Does weigh-ins <small class="muted">Monday and Friday reminders, and weigh-ins on the Today screen. Unchecked: Today starts with chores.</small></label>
+        <label class="tracking-field"><span class="field-label">Check-in</span>
+          <select id="profileTracking" class="profile-select">
+            <option value="weigh">Weigh-ins (Monday and Friday)</option>
+            <option value="habits">Daily walk, 10,000 steps and vitamins</option>
+            <option value="none">None (Today starts with chores)</option>
+          </select>
+        </label>
         <div class="inline-form">
           <button type="button" id="cancelProfile" class="ghost">Cancel</button>
           <button type="submit" class="primary grow" id="saveProfile">Add</button>
@@ -105,6 +111,11 @@
           <strong id="weighSummary">Not yet</strong>
           <small>Weigh-in</small>
         </button>
+        <button class="summary-card rose habits-only" data-go="habits">
+          <span class="summary-icon">🚶‍♀️</span>
+          <strong id="habitsSummary">0 of 3</strong>
+          <small>Daily habits</small>
+        </button>
         <button class="summary-card sage" data-go="chores">
           <span class="summary-icon">✓</span>
           <strong id="choreSummary">0 of 0</strong>
@@ -144,6 +155,36 @@
       <div class="page-heading"><p class="eyebrow">Monday + Friday</p><h2 id="weigh-title">Weigh-ins</h2><p>Showing up earns the reward. The number never does.</p></div>
       <button id="openWeighInLarge" class="primary full">Add today’s weigh-in</button>
       <div id="weightHistory" class="stack roomy"></div>
+    </section>
+
+    <section id="habits" class="view" aria-labelledby="habits-title">
+      <div class="page-heading"><p class="eyebrow">Every day</p><h2 id="habits-title">Daily habits</h2><p>A walk, 10,000 steps and your vitamins. Each one you finish reveals a family photo, and finishing all three reveals one more.</p></div>
+      <div class="section-heading first"><h2>Today</h2><span id="habitsProgress" class="pill">0 of 3 done</span></div>
+
+      <div class="habit-card" id="walkCard">
+        <div class="habit-head"><span class="habit-icon">🚶‍♀️</span><div class="grow"><strong>Walk</strong><small id="walkStatus">Not yet today</small></div><button type="button" class="text-button" id="walkClear" hidden>Clear</button><span class="habit-check" aria-hidden="true">✓</span></div>
+        <form id="walkForm" class="inline-form">
+          <input id="walkMinutes" type="number" inputmode="numeric" min="1" max="600" required placeholder="Minutes walked" aria-label="Minutes walked" />
+          <button class="primary" type="submit">Add walk</button>
+        </form>
+      </div>
+
+      <div class="habit-card" id="stepsCard">
+        <div class="habit-head"><span class="habit-icon">👟</span><div class="grow"><strong>10,000 steps</strong><small id="stepsStatus">0 so far today</small></div><span class="habit-check" aria-hidden="true">✓</span></div>
+        <div class="habit-bar" aria-hidden="true"><span id="stepsBar"></span></div>
+        <form id="stepsForm" class="inline-form">
+          <input id="stepsCount" type="number" inputmode="numeric" min="0" max="200000" required placeholder="Steps so far today" aria-label="Steps so far today" />
+          <button class="primary" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="habit-card" id="vitaminsCard">
+        <div class="habit-head"><span class="habit-icon">💊</span><div class="grow"><strong>Vitamins</strong><small id="vitaminsStatus">Not yet today</small></div><span class="habit-check" aria-hidden="true">✓</span></div>
+        <button type="button" class="primary full" id="vitaminsBtn">Took my vitamins</button>
+      </div>
+
+      <div class="section-heading"><h2>Past two weeks</h2></div>
+      <div id="habitHistory" class="stack"></div>
     </section>
 
     <section id="chores" class="view" aria-labelledby="chores-title">
@@ -201,6 +242,14 @@
     <section id="recipes" class="view" aria-labelledby="recipes-title">
       <div class="page-heading"><p class="eyebrow">What’s for dinner</p><h2 id="recipes-title">Recipes</h2><p>Every Sunday, dinners for the week are picked at random from your recipe box, with a grocery list to match.</p></div>
 
+      <div class="subtabs" role="tablist" aria-label="Recipes sections">
+        <button type="button" role="tab" data-subtab="dinners" aria-controls="recipesDinners">🍽 Dinners</button>
+        <button type="button" role="tab" data-subtab="groceries" aria-controls="recipesGroceries">🛒 Groceries</button>
+        <button type="button" role="tab" data-subtab="box" aria-controls="recipesBox">📖 Recipe box</button>
+      </div>
+
+      <div id="recipesDinners" class="subpanel" role="tabpanel" data-panel="dinners">
+
       <div class="plan-card">
         <div class="plan-head">
           <div><p class="eyebrow" id="planWeekLabel">This week</p><h3>This week’s dinners</h3></div>
@@ -215,14 +264,20 @@
         </details>
       </div>
 
-      <div class="section-heading"><h2>Grocery list</h2><button class="text-button" id="shareGroceries" hidden>Share list</button></div>
+      </div>
+
+      <div id="recipesGroceries" class="subpanel" role="tabpanel" data-panel="groceries">
+      <div class="section-heading first"><h2>Grocery list</h2><button class="text-button" id="shareGroceries" hidden>Share list</button></div>
       <div id="groceryList" class="grocery-list"></div>
       <form id="groceryForm" class="inline-form grocery-add">
         <input id="groceryName" required maxlength="80" placeholder="Add something else" aria-label="Grocery item" autocomplete="off" />
         <button class="primary" type="submit">Add</button>
       </form>
 
-      <div class="section-heading"><h2>Recipe box</h2></div>
+      </div>
+
+      <div id="recipesBox" class="subpanel" role="tabpanel" data-panel="box">
+      <div class="section-heading first"><h2>Recipe box</h2></div>
       <p class="muted small-note">Paste a link to a recipe. The ingredients and steps are saved here, without the ads and life stories.</p>
       <form id="recipeForm" class="inline-form">
         <input id="recipeUrl" type="url" required placeholder="Paste a recipe link" aria-label="Recipe link" autocomplete="off" />
@@ -231,6 +286,7 @@
       <p id="recipeMsg" class="recipe-msg" hidden></p>
       <input id="recipeSearch" class="search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" hidden />
       <div id="recipeList" class="stack roomy"></div>
+      </div>
     </section>
 
     <section id="photos" class="view" aria-labelledby="photos-title">
@@ -264,6 +320,7 @@
   <nav class="bottom-nav" aria-label="Main navigation">
     <button data-view="home" class="active"><span>⌂</span>Today</button>
     <button data-view="weighins"><span>◒</span>Weigh-ins</button>
+    <button data-view="habits" class="habits-only"><span>🚶‍♀️</span>Daily</button>
     <button data-view="chores"><span>✓</span>Chores</button>
     <button data-view="errands"><span>🍬</span>Errands</button>
     <button data-view="bills"><span>$</span>Bills</button>
